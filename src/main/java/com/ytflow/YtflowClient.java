@@ -16,7 +16,7 @@ public class YtflowClient implements ClientModInitializer {
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ytflow", "main"));
 
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.ytflow.open", InputConstants.Type.KEYSYM, InputConstants.KEY_Y, category));
+                "key.ytflow.open", InputConstants.KEY_Y, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openKey.consumeClick()) {
