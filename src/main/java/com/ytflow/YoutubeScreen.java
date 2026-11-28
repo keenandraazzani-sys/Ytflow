@@ -1,5 +1,9 @@
 package com.ytflow;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.dimaskama.mcef.api.MCEFApi;
 import net.dimaskama.mcef.api.MCEFBrowser;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -7,18 +11,14 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
-/**
- * "Mode ngetik". Layar ini TIDAK menggambar video (itu tugas YoutubeOverlay di HUD),
- * dia hanya menangkap mouse + keyboard dan meneruskannya ke browser.
- *
- * Keluar mode ngetik : Esc, atau klik di luar kotak video.
- * Matikan video      : tekan Delete.
- */
 public class YoutubeScreen extends Screen {
 
+    private static final int MAX_BROWSER_WIDTH = 1920;
+
     private MCEFBrowser browser;
+    // perbandingan ukuran piksel browser terhadap ukuran GUI Minecraft
+    private double scale = 1.0;
 
     public YoutubeScreen() {
         super(Component.literal("YTFlow"));
@@ -26,19 +26,26 @@ public class YoutubeScreen extends Screen {
 
     @Override
     protected void init() {
-        browser = YoutubeOverlay.ensureBrowser();
+        if (browser == null) {
+            browser = MCEFApi.getInstance().createBrowser("https://www.youtube.com/", false);
+        }
+        int windowPx = minecraft.getWindow().getWidth();
+        int targetWidth = Math.min(windowPx, MAX_BROWSER_WIDTH);
+        scale = (double) targetWidth / width;
+        browser.resize(targetWidth, (int) (height * scale));
         browser.setFocus(true);
-    }
-
-    /** Dunia tetap berjalan (video & mob) saat mode ngetik. */
-    @Override
-    public boolean isPauseScreen() {
-        return false;
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         if (browser == null) return;
+        GpuTextureView view = browser.getTextureView();
+        if (view != null) {
+            g.blit(view,
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
+                    0, 0, width, height,
+                    0.0F, 1.0F, 0.0F, 1.0F);
+        }
         g.requestCursor(browser.getCursorType());
     }
 
@@ -47,77 +54,48 @@ public class YoutubeScreen extends Screen {
         minecraft.gui.setScreen(null);
     }
 
-    /** Browser TIDAK ditutup di sini, hanya dilepas fokusnya. */
     @Override
     public void removed() {
         if (browser != null) {
-            browser.setFocus(false);
+            browser.close();
             browser = null;
         }
     }
 
-    // ---- konversi koordinat GUI -> koordinat browser ----
-
-    private MouseButtonEvent toBrowser(MouseButtonEvent e) {
-        double s = YoutubeOverlay.scale();
-        return new MouseButtonEvent(
-                (e.x() - YoutubeOverlay.left()) * s,
-                (e.y() - YoutubeOverlay.top()) * s,
-                e.buttonInfo());
+    private MouseButtonEvent scaled(MouseButtonEvent e) {
+        return new MouseButtonEvent(e.x() * scale, e.y() * scale, e.buttonInfo());
     }
-
-    private int bx(double x) {
-        return (int) ((x - YoutubeOverlay.left()) * YoutubeOverlay.scale());
-    }
-
-    private int by(double y) {
-        return (int) ((y - YoutubeOverlay.top()) * YoutubeOverlay.scale());
-    }
-
-    // ---- input ----
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (browser != null) {
-            if (!YoutubeOverlay.contains(event.x(), event.y())) {
-                onClose(); // klik di luar kotak = balik ke mode main
-                return true;
-            }
-            browser.onMouseClicked(toBrowser(event), doubled);
-        }
+        if (browser != null) browser.onMouseClicked(scaled(event), doubled);
         return super.mouseClicked(event, doubled);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (browser != null) browser.onMouseReleased(toBrowser(event));
+        if (browser != null) browser.onMouseReleased(scaled(event));
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (browser != null) {
-            browser.onMouseScrolled(bx(mouseX), by(mouseY), verticalAmount);
+            browser.onMouseScrolled((int) (mouseX * scale), (int) (mouseY * scale), verticalAmount);
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
     public void mouseMoved(double x, double y) {
-        if (browser != null) browser.onMouseMoved(bx(x), by(y));
+        if (browser != null) browser.onMouseMoved((int) (x * scale), (int) (y * scale));
         super.mouseMoved(x, y);
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_DELETE) {
-            YoutubeOverlay.close();
-            browser = null;
-            onClose();
-            return true;
-        }
         if (browser != null) browser.onKeyPressed(event);
-        return super.keyPressed(event); // Esc -> onClose()
+        return super.keyPressed(event);
     }
 
     @Override
