@@ -14,7 +14,11 @@ import net.minecraft.network.chat.Component;
 
 public class YoutubeScreen extends Screen {
 
+    private static final int MAX_BROWSER_WIDTH = 1920;
+
     private MCEFBrowser browser;
+    // perbandingan ukuran piksel browser terhadap ukuran GUI Minecraft
+    private double scale = 1.0;
 
     public YoutubeScreen() {
         super(Component.literal("YTFlow"));
@@ -25,7 +29,10 @@ public class YoutubeScreen extends Screen {
         if (browser == null) {
             browser = MCEFApi.getInstance().createBrowser("https://www.youtube.com/", false);
         }
-        browser.resize(width, height);
+        int windowPx = minecraft.getWindow().getWidth();
+        int targetWidth = Math.min(windowPx, MAX_BROWSER_WIDTH);
+        scale = (double) targetWidth / width;
+        browser.resize(targetWidth, (int) (height * scale));
         browser.setFocus(true);
     }
 
@@ -55,27 +62,33 @@ public class YoutubeScreen extends Screen {
         }
     }
 
+    private MouseButtonEvent scaled(MouseButtonEvent e) {
+        return new MouseButtonEvent(e.x() * scale, e.y() * scale, e.buttonInfo());
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (browser != null) browser.onMouseClicked(event, doubled);
+        if (browser != null) browser.onMouseClicked(scaled(event), doubled);
         return super.mouseClicked(event, doubled);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (browser != null) browser.onMouseReleased(event);
+        if (browser != null) browser.onMouseReleased(scaled(event));
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (browser != null) browser.onMouseScrolled((int) mouseX, (int) mouseY, verticalAmount);
+        if (browser != null) {
+            browser.onMouseScrolled((int) (mouseX * scale), (int) (mouseY * scale), verticalAmount);
+        }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
     public void mouseMoved(double x, double y) {
-        if (browser != null) browser.onMouseMoved((int) x, (int) y);
+        if (browser != null) browser.onMouseMoved((int) (x * scale), (int) (y * scale));
         super.mouseMoved(x, y);
     }
 
